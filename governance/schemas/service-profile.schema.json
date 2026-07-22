@@ -1,0 +1,405 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IamPhilG/ADDSGouvernance/governance/schemas/service-profile.schema.json",
+  "title": "Profil de service AD DS — declaration des treize dimensions",
+  "description": "Statut: proposed, corpus en incubation, non normatif. Les TREIZE dimensions sont OBLIGATOIRES. Lorsqu'une valeur n'est pas connue, elle doit etre declaree explicitement avec la valeur Unknown: aucune dimension omise ne vaut implicitement Unknown, une omission est une erreur de declaration. Voir governance/model/service-profile-dimensions.md.",
+  "$comment": "STATUT DE COMPATIBILITE NON DECLARE. Le profil ne contient aucun champ de statut auto-declare: Supported, SupportedWithConditions, RiskAcceptedByBusiness et TechnicallyIncompatible sont DERIVES de la configuration par les regles du corpus et produits par le validateur, jamais affirmes par le consommateur. Ce schema refuse les configurations TechnicallyIncompatible (SI-01, SI-02, SI-03) et exige une reference d'acceptation de risque sur chaque configuration classee RiskAcceptedByBusiness. Il ne peut PAS verifier qu'une reference resout vers une acceptation existante ni que celle-ci couvre la regle concernee: ces deux controles sont semantiques et relevent du validateur de pipeline.",
+  "type": "object",
+  "required": ["profileVersion", "service", "declaredOn", "dimensions"],
+  "additionalProperties": false,
+  "properties": {
+    "profileVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "Version de ce profil declare. Toute evaluation de controle enregistre cette valeur."
+    },
+    "service": { "type": "string", "minLength": 1 },
+    "declaredOn": { "type": "string", "format": "date" },
+    "rulesetVersion": { "type": "string", "minLength": 1 },
+    "riskAcceptance": {
+      "type": "array",
+      "description": "Acceptations de risque. Chacune possede un identifiant stable et designe les REGLES PRECISES qu'elle couvre. Une acceptation ne couvre jamais implicitement toutes les configurations du profil: seules les regles enumerees dans covers sont couvertes.",
+      "items": {
+        "type": "object",
+        "required": ["decisionId", "authority", "approvedOn", "expiresOn", "riskDescription", "covers"],
+        "additionalProperties": false,
+        "properties": {
+          "decisionId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "description": "Identifiant stable, referencable depuis une configuration via riskAcceptanceRefs."
+          },
+          "authority": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Autorite definie par l'organisation. Le framework generique ne fixe pas quelle autorite est habilitee."
+          },
+          "approvedOn": { "type": "string", "format": "date" },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "Obligatoire: une acceptation sans expiration devient permanente par oubli. Le framework generique ne fixe pas de duree maximale."
+          },
+          "riskDescription": { "type": "string", "minLength": 1 },
+          "covers": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Identifiants des regles de risque couvertes (ex: RISK-TLS-001). Une acceptation dont covers ne contient pas la regle declenchee ne couvre PAS cette configuration - controle semantique."
+          },
+          "compensatingControls": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "dimensions": {
+      "type": "object",
+      "description": "Les treize dimensions sont toutes obligatoires, sans exception.",
+      "required": [
+        "SecurityAssuranceProfile",
+        "EvidenceAssuranceLevel",
+        "ExposureModel",
+        "DirectoryRoutingPolicy",
+        "DirectoryTransportPolicy",
+        "CertificateTrustPolicy",
+        "ExecutionIdentityProfile",
+        "EnabledCapabilities",
+        "LocalizationProfile",
+        "AccessibilityTarget",
+        "AiAssistanceProfile",
+        "AttackPathProtection",
+        "GovernanceContext"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "SecurityAssuranceProfile": {
+          "enum": ["EnterpriseStandard", "RegulatedEnvironmentStandard", "DefenseStandard", "CustomerDefined", "Unknown"],
+          "description": "Ce que le BUSINESS DEMANDE. Ne dit rien de ce qui est demontre."
+        },
+        "EvidenceAssuranceLevel": {
+          "enum": ["Declared", "Documented", "Observed", "Tested", "IndependentlyVerified", "Unknown"],
+          "description": "Ce qui est REELLEMENT DEMONTRE. Un ecart avec SecurityAssuranceProfile est legitime, visible et pilotable: aucune regle ne le refuse."
+        },
+        "ExposureModel": {
+          "enum": ["Isolated", "PrivateEnterprise", "PrivilegedServiceZone", "ControlledDmz", "InternetFacingGateway", "DirectPublicExposure", "Unknown"],
+          "description": "L'exposition ne constitue JAMAIS une preuve de confiance."
+        },
+        "DirectoryRoutingPolicy": {
+          "type": "object",
+          "required": ["discovery", "writabilityRequirement"],
+          "additionalProperties": false,
+          "properties": {
+            "discovery": { "enum": ["SingleFixedTarget", "ExplicitControllerSet", "SiteAwareDiscovery", "MultiForestRouted", "Unknown"] },
+            "discoveryScope": { "type": "string", "minLength": 1 },
+            "writabilityRequirement": {
+              "enum": ["RwdcRequired", "AnyDirectoryController", "Unknown"],
+              "description": "Toute capacite d'ecriture exige RwdcRequired (SI-03)."
+            },
+            "readAfterWriteConsistency": {
+              "enum": ["SameControllerForTransaction", "SameControllerForReadBack", "EventualAcceptable", "Unknown"],
+              "description": "Repond au delai de replication. A ne pas confondre avec un besoin FSMO."
+            },
+            "failover": { "enum": ["FailClosed", "NextInDeclaredSet", "Rediscover", "Unknown"] },
+            "fsmoRouting": {
+              "type": "array",
+              "description": "Les operations multimaitres ordinaires n'exigent aucun role FSMO.",
+              "items": {
+                "type": "object",
+                "required": ["operationClass", "requiredRole"],
+                "additionalProperties": false,
+                "properties": {
+                  "operationClass": { "type": "string", "minLength": 1 },
+                  "requiredRole": { "enum": ["None", "PdcEmulator", "RidMaster", "SchemaMaster", "DomainNamingMaster", "InfrastructureMaster"] },
+                  "justification": { "type": "string", "minLength": 1 }
+                },
+                "allOf": [
+                  {
+                    "$comment": "Un role FSMO explicitement requis exige une justification.",
+                    "if": { "not": { "properties": { "requiredRole": { "const": "None" } } } },
+                    "then": { "required": ["justification"] }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "DirectoryTransportPolicy": {
+          "type": "object",
+          "required": ["protocol"],
+          "additionalProperties": false,
+          "properties": {
+            "protocol": { "enum": ["DirectoryOverTls", "StartTlsRequired", "Plaintext", "Unknown"] },
+            "minimumTlsVersion": { "type": "string", "minLength": 1 },
+            "cryptographicConstraints": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "allowedSignatureAlgorithms": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+                "minimumPublicKeyBits": { "type": "integer", "exclusiveMinimum": 0 },
+                "allowedKeyExchangeGroups": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            },
+            "clientAuthentication": {
+              "enum": ["None", "CertificateBased", "Unknown"],
+              "description": "Orthogonale a la confiance accordee au serveur."
+            },
+            "clientCredentialRef": { "type": "string", "minLength": 1 },
+            "riskAcceptanceRefs": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Identifiants d'acceptations de risque couvrant les valeurs degradees de CE bloc."
+            }
+          },
+          "allOf": [
+            {
+              "$comment": "RISK-TLS-001 : un transport en clair exige une acceptation de risque referencee.",
+              "if": { "properties": { "protocol": { "const": "Plaintext" } }, "required": ["protocol"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            }
+          ]
+        },
+        "CertificateTrustPolicy": {
+          "type": "object",
+          "required": ["trustSource", "hostnameValidation"],
+          "additionalProperties": false,
+          "properties": {
+            "trustSource": {
+              "enum": ["SystemTrustStore", "ExplicitTrustAnchors", "LeafCertificatePinning", "Unknown"],
+              "description": "LeafCertificatePinning ne doit etre declare QUE si un veritable epinglage est implemente."
+            },
+            "trustAnchorRef": { "type": "string", "minLength": 1, "description": "Reference OPAQUE. Aucune PKI, aucune autorite nommee." },
+            "chainProvidedBy": { "enum": ["Environment", "ApplicationConfiguration", "Unknown"] },
+            "hostnameValidation": { "enum": ["Enforced", "Disabled", "Unknown"] },
+            "nameMatchingSource": { "enum": ["SubjectAlternativeNameOnly", "SubjectAlternativeNameThenCommonName", "CommonNameOnly", "Unknown"] },
+            "extendedKeyUsage": { "enum": ["ServerAuthenticationRequired", "NotChecked", "Unknown"] },
+            "revocationChecking": { "enum": ["Required", "BestEffort", "Disabled", "Unknown"] },
+            "revocationUnavailableBehavior": { "enum": ["FailClosed", "FailOpen", "UseCachedOnly", "Unknown"] },
+            "riskAcceptanceRefs": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Identifiants d'acceptations de risque couvrant les valeurs degradees de CE bloc."
+            }
+          },
+          "allOf": [
+            {
+              "$comment": "Une ancre de confiance explicite doit designer QUOI faire confiance: ExplicitTrustAnchors sans reference d'ancre ne decrit aucune politique exploitable.",
+              "if": { "properties": { "trustSource": { "const": "ExplicitTrustAnchors" } }, "required": ["trustSource"] },
+              "then": { "required": ["trustAnchorRef"] }
+            },
+            {
+              "$comment": "Un epinglage de certificat feuille doit designer le certificat epingle. SystemTrustStore et Unknown n'exigent pas ce champ: le premier s'appuie sur le magasin du systeme, le second ne declare rien.",
+              "if": { "properties": { "trustSource": { "const": "LeafCertificatePinning" } }, "required": ["trustSource"] },
+              "then": { "required": ["trustAnchorRef"] }
+            },
+            {
+              "$comment": "RISK-CERT-001 : validation du nom d'hote desactivee.",
+              "if": { "properties": { "hostnameValidation": { "const": "Disabled" } }, "required": ["hostnameValidation"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            },
+            {
+              "$comment": "RISK-CERT-002 : verification de revocation desactivee.",
+              "if": { "properties": { "revocationChecking": { "const": "Disabled" } }, "required": ["revocationChecking"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            },
+            {
+              "$comment": "RISK-CERT-003 : usage etendu d'authentification serveur non verifie.",
+              "if": { "properties": { "extendedKeyUsage": { "const": "NotChecked" } }, "required": ["extendedKeyUsage"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            },
+            {
+              "$comment": "RISK-CERT-004 : acceptation d'un certificat lorsque la revocation est injoignable.",
+              "if": { "properties": { "revocationUnavailableBehavior": { "const": "FailOpen" } }, "required": ["revocationUnavailableBehavior"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            },
+            {
+              "$comment": "RISK-CERT-005 : correspondance de nom fondee sur le seul nom commun.",
+              "if": { "properties": { "nameMatchingSource": { "const": "CommonNameOnly" } }, "required": ["nameMatchingSource"] },
+              "then": { "required": ["riskAcceptanceRefs"] }
+            }
+          ]
+        },
+        "ExecutionIdentityProfile": {
+          "enum": ["StaticCredential", "ManagedServiceAccount", "SeparatedByCapability", "JustInTimeElevated", "Unknown"]
+        },
+        "EnabledCapabilities": {
+          "type": "array",
+          "description": "Ensemble declare. Aucune inference entre gestes. Le pouvoir maximal classifie le service entier.",
+          "items": {
+            "type": "object",
+            "required": ["targetClass", "gesture", "scope", "writeIntent"],
+            "additionalProperties": false,
+            "properties": {
+              "targetClass": { "type": "string", "minLength": 1 },
+              "gesture": { "type": "string", "minLength": 1 },
+              "scope": { "type": "string", "minLength": 1 },
+              "writeIntent": { "type": "boolean", "description": "true implique writabilityRequirement = RwdcRequired (SI-03)." },
+              "privilegeClass": { "enum": ["Standard", "Privileged"] }
+            }
+          }
+        },
+        "LocalizationProfile": {
+          "type": "object",
+          "required": ["defaultCulture", "supportedCultures", "fallbackCulture", "invariantTechnicalCodes", "localizableHumanMessages"],
+          "additionalProperties": false,
+          "properties": {
+            "defaultCulture": { "type": "string", "minLength": 2 },
+            "supportedCultures": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 2 } },
+            "fallbackCulture": { "type": "string", "minLength": 2, "description": "Doit appartenir a supportedCultures - controle semantique." },
+            "invariantTechnicalCodes": { "type": "boolean" },
+            "localizableHumanMessages": { "type": "boolean" }
+          }
+        },
+        "AccessibilityTarget": {
+          "type": "object",
+          "required": ["standard"],
+          "additionalProperties": false,
+          "properties": {
+            "standard": { "enum": ["Wcag", "OtherDeclaredStandard", "NotApplicable", "Unknown"] },
+            "standardVersion": { "type": "string", "minLength": 1 },
+            "level": { "enum": ["A", "AA", "AAA"] },
+            "appliesTo": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "verification": { "enum": ["NotVerified", "SelfAssessed", "Tested", "IndependentlyVerified"] }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "standard": { "const": "Wcag" } }, "required": ["standard"] },
+              "then": { "required": ["standardVersion", "level"] }
+            },
+            {
+              "if": { "properties": { "standard": { "const": "NotApplicable" } }, "required": ["standard"] },
+              "then": { "properties": { "appliesTo": { "maxItems": 0 } } }
+            }
+          ]
+        },
+        "AiAssistanceProfile": {
+          "enum": ["None", "Explanatory", "Analytical", "Proposing", "Unknown"],
+          "description": "Decrit UNIQUEMENT ce que l'IA fait. Aucun mode d'execution autonome n'existe. Toute ecriture directe ou indirecte dans AD DS par une IA est non developpee, non planifiee, non souhaitee et absente de la roadmap actuelle."
+        },
+        "aiIdentitySeparation": {
+          "const": "ProcessAndCredentialSeparated",
+          "description": "Seule valeur admissible (SI-01)."
+        },
+        "aiSubmissionChannel": {
+          "const": "ProposalOnly",
+          "description": "Seule valeur admissible. L'IA soumet une proposition non executoire."
+        },
+        "AttackPathProtection": {
+          "type": "object",
+          "required": ["capabilities", "behavior"],
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["CurrentStateAssessment", "ProposedChangeSimulation", "PostChangeValidation", "ContinuousReduction"] },
+              "description": "Quatre capacites independantes et combinables. Un ensemble vide est une declaration honnete: le service n'evalue pas."
+            },
+            "provider": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "providerId": { "type": "string", "minLength": 1, "description": "Reference OPAQUE. Aucun produit nomme." },
+                "providerKind": { "enum": ["None", "Internal", "External"] }
+              }
+            },
+            "behavior": { "enum": ["InformOnly", "RequireAcknowledgement", "RequireApproval", "PreventByPolicy"] },
+            "freshnessThresholdHours": { "type": "number", "exclusiveMinimum": 0 },
+            "continuityPolicy": { "enum": ["FailClosed", "FailOpenWithEvidence", "DeferToApproval"] }
+          },
+          "allOf": [
+            {
+              "$comment": "Aucune capacite declaree: seul InformOnly est valide. Accuser reception, approuver ou bloquer sans rien evaluer n'a pas de sens.",
+              "if": { "properties": { "capabilities": { "maxItems": 0 } }, "required": ["capabilities"] },
+              "then": { "properties": { "behavior": { "const": "InformOnly" } } }
+            },
+            {
+              "$comment": "Des capacites declarees exigent un fournisseur identifie; providerKind ne peut pas etre None.",
+              "if": { "properties": { "capabilities": { "minItems": 1 } }, "required": ["capabilities"] },
+              "then": {
+                "required": ["provider"],
+                "properties": {
+                  "provider": {
+                    "required": ["providerId", "providerKind"],
+                    "properties": { "providerKind": { "enum": ["Internal", "External"] } }
+                  }
+                }
+              }
+            },
+            {
+              "$comment": "AP-C1 : une simulation exige un etat observe de depart.",
+              "if": { "properties": { "capabilities": { "contains": { "const": "ProposedChangeSimulation" } } }, "required": ["capabilities"] },
+              "then": { "properties": { "capabilities": { "contains": { "const": "CurrentStateAssessment" } } } }
+            },
+            {
+              "$comment": "SI-02 : PreventByPolicy exige une capacite d'evaluation ET les parametres de politique necessaires au refus (seuil de fraicheur, politique de continuite).",
+              "if": { "properties": { "behavior": { "const": "PreventByPolicy" } }, "required": ["behavior"] },
+              "then": {
+                "required": ["freshnessThresholdHours", "continuityPolicy"],
+                "properties": { "capabilities": { "contains": { "const": "CurrentStateAssessment" } } }
+              }
+            }
+          ]
+        },
+        "GovernanceContext": {
+          "enum": ["Unmanaged", "SelfServiceAuthorized", "TicketBacked", "WorkflowApproved", "DualControl", "Unknown"]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "SI-03 : toute capacite portant writeIntent=true exige writabilityRequirement=RwdcRequired. Incompatibilite structurelle, pas un risque assumable.",
+      "if": {
+        "properties": {
+          "dimensions": {
+            "properties": {
+              "EnabledCapabilities": { "contains": { "properties": { "writeIntent": { "const": true } }, "required": ["writeIntent"] } }
+            },
+            "required": ["EnabledCapabilities"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dimensions": {
+            "properties": {
+              "DirectoryRoutingPolicy": { "properties": { "writabilityRequirement": { "const": "RwdcRequired" } } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "$comment": "SI-01 : des qu'une assistance IA depasse None, la separation structurelle et le canal de proposition sont declares explicitement.",
+      "if": {
+        "properties": {
+          "dimensions": {
+            "properties": { "AiAssistanceProfile": { "enum": ["Explanatory", "Analytical", "Proposing"] } },
+            "required": ["AiAssistanceProfile"]
+          }
+        }
+      },
+      "then": {
+        "properties": { "dimensions": { "required": ["aiIdentitySeparation", "aiSubmissionChannel"] } }
+      }
+    },
+    {
+      "$comment": "Toute reference d'acceptation de risque suppose qu'au moins une acceptation soit declaree. Que la reference RESOLVE vers cette acceptation, et que celle-ci COUVRE la regle declenchee, sont deux controles semantiques hors de portee de JSON Schema.",
+      "if": {
+        "anyOf": [
+          { "properties": { "dimensions": { "properties": { "DirectoryTransportPolicy": { "required": ["riskAcceptanceRefs"] } }, "required": ["DirectoryTransportPolicy"] } } },
+          { "properties": { "dimensions": { "properties": { "CertificateTrustPolicy": { "required": ["riskAcceptanceRefs"] } }, "required": ["CertificateTrustPolicy"] } } }
+        ]
+      },
+      "then": {
+        "required": ["riskAcceptance"],
+        "properties": { "riskAcceptance": { "minItems": 1 } }
+      }
+    }
+  ]
+}
